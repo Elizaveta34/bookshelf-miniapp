@@ -27,6 +27,11 @@ function App() {
   const didDragRef = useRef(false);
   const pointerIdRef = useRef(null);
 
+  // --- Камера (тест) ---
+  const videoRef = useRef(null);
+  const [cameraStatus, setCameraStatus] = useState('idle');
+  const [cameraError, setCameraError] = useState('');
+
   useEffect(() => {
     const tg = window.Telegram?.WebApp;
     if (tg) {
@@ -39,6 +44,25 @@ function App() {
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(books));
   }, [books]);
+
+  const startCameraTest = async () => {
+    setCameraStatus('starting');
+    setCameraError('');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment' },
+        audio: false,
+      });
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play();
+      }
+      setCameraStatus('running');
+    } catch (err) {
+      setCameraStatus('error');
+      setCameraError(err?.message || String(err));
+    }
+  };
 
   const addBook = () => {
     if (!form.title.trim()) return;
@@ -75,7 +99,6 @@ function App() {
     pointerIdRef.current = e.pointerId;
     dragStartPos.current = { x: e.clientX, y: e.clientY };
 
-    // вычисляем смещение курсора внутри книги
     const rect = e.currentTarget.getBoundingClientRect();
     dragOffset.current = {
       x: e.clientX - rect.left,
@@ -149,16 +172,10 @@ function App() {
           {user && <p style={{ margin: '2px 0 0', color: '#666', fontSize: 13 }}>Привет, {user.first_name}!</p>}
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
-          <button
-            onClick={() => setEditMode(!editMode)}
-            style={{ padding: '8px 12px', background: editMode ? '#c62828' : '#555', color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer', fontSize: 13 }}
-          >
+          <button onClick={() => setEditMode(!editMode)} style={{ padding: '8px 12px', background: editMode ? '#c62828' : '#555', color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer', fontSize: 13 }}>
             {editMode ? 'Готово' : 'Редактировать'}
           </button>
-          <button
-            onClick={() => setShowForm(true)}
-            style={{ padding: '8px 12px', background: '#2e7d32', color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 600, fontSize: 13 }}
-          >
+          <button onClick={() => setShowForm(true)} style={{ padding: '8px 12px', background: '#2e7d32', color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 600, fontSize: 13 }}>
             + Книга
           </button>
         </div>
@@ -183,7 +200,7 @@ function App() {
             }}
           >
             {shelfBooks(shelfIndex).map(book => {
-              if (dragId === book.id) return null; // скрываем оригинал, пока тащим
+              if (dragId === book.id) return null;
               return (
                 <div
                   key={book.id}
@@ -231,7 +248,6 @@ function App() {
         ))}
       </div>
 
-      {/* Летящая книга, пока тащим */}
       {draggedBook && (
         <div
           style={{
@@ -263,6 +279,23 @@ function App() {
           {draggedBook.title}
         </div>
       )}
+
+      {/* --- Тест камеры --- */}
+      <div style={{ marginTop: 24, padding: 12, background: '#fff', borderRadius: 8 }}>
+        <h3 style={{ marginTop: 0 }}>Тест камеры</h3>
+        <button onClick={startCameraTest} style={{ padding: '10px 16px', background: '#1976d2', color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 600 }}>
+          Включить камеру
+        </button>
+        <p style={{ fontSize: 13, color: '#555' }}>Статус: {cameraStatus}</p>
+        {cameraError && <p style={{ color: '#c62828', fontSize: 13 }}>Ошибка: {cameraError}</p>}
+        <video
+          ref={videoRef}
+          autoPlay
+          playsInline
+          muted
+          style={{ width: '100%', maxHeight: 300, background: '#000', borderRadius: 8, marginTop: 8, display: cameraStatus === 'running' ? 'block' : 'none' }}
+        />
+      </div>
 
       {showForm && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
