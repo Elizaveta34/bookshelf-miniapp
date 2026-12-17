@@ -29,6 +29,7 @@ function App() {
 
   // --- Камера (тест) ---
   const videoRef = useRef(null);
+  const streamRef = useRef(null);
   const [cameraStatus, setCameraStatus] = useState('idle');
   const [cameraError, setCameraError] = useState('');
 
@@ -45,23 +46,52 @@ function App() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(books));
   }, [books]);
 
-  const startCameraTest = async () => {
+  // ВАЖНО: синхронный вызов getUserMedia первым в обработчике клика
+  const startCameraTest = () => {
     setCameraStatus('starting');
     setCameraError('');
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment' },
-        audio: false,
-      });
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
-      }
-      setCameraStatus('running');
-    } catch (err) {
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       setCameraStatus('error');
-      setCameraError(err?.message || String(err));
+      setCameraError('getUserMedia не поддерживается в этом WebView');
+      return;
     }
+
+    const constraints = {
+      video: { facingMode: { ideal: 'environment' } },
+      audio: false,
+    };
+
+    // Вызов делаем синхронно, без await
+    const promise = navigator.mediaDevices.getUserMedia(constraints);
+
+    promise
+      .then((stream) => {
+        streamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          const playPromise = videoRef.current.play();
+          if (playPromise && playPromise.catch) {
+            playPromise.catch(() => {});
+          }
+        }
+        setCameraStatus('running');
+      })
+      .catch((err) => {
+        setCameraStatus('error');
+        setCameraError(err?.name ? `${err.name}: ${err.message}` : String(err));
+      });
+  };
+
+  const stopCameraTest = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setCameraStatus('idle');
   };
 
   const addBook = () => {
@@ -283,9 +313,16 @@ function App() {
       {/* --- Тест камеры --- */}
       <div style={{ marginTop: 24, padding: 12, background: '#fff', borderRadius: 8 }}>
         <h3 style={{ marginTop: 0 }}>Тест камеры</h3>
-        <button onClick={startCameraTest} style={{ padding: '10px 16px', background: '#1976d2', color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 600 }}>
-          Включить камеру
-        </button>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button onClick={startCameraTest} style={{ padding: '10px 16px', background: '#1976d2', color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 600 }}>
+            Включить камеру
+          </button>
+          {cameraStatus === 'running' && (
+            <button onClick={stopCameraTest} style={{ padding: '10px 16px', background: '#777', color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer', fontWeight: 600 }}>
+              Выключить
+            </button>
+          )}
+        </div>
         <p style={{ fontSize: 13, color: '#555' }}>Статус: {cameraStatus}</p>
         {cameraError && <p style={{ color: '#c62828', fontSize: 13 }}>Ошибка: {cameraError}</p>}
         <video
